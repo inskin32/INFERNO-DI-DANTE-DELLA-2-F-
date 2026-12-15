@@ -1,55 +1,39 @@
-import math
 import pygame
+import math
+from collections import deque
 
 class Virgilio:
-    def __init__(self, x, y, speed=3.2, stop_distance=55):
-        self.x = float(x)
-        self.y = float(y)
-        self.base_speed = speed
-        self.stop_distance = stop_distance
-        self.teleport_distance = 500  # Si teletrasporta se rimane troppo indietro
+    def __init__(self, x, y, immagine="virgilio.png", dimensione=(54, 54), ritardo_passi=25):
+        # Carica e ridimensiona virgilio.png
+        img_originale = pygame.image.load(immagine).convert_alpha()
+        self.sprite_destra = pygame.transform.scale(img_originale, dimensione)
+        self.sprite_sinistra = pygame.transform.flip(self.sprite_destra, True, False)
         
-        # Stato e direzione (utili per animazioni o sprite)
-        self.state = "idle"           # "idle", "walking", "running"
-        self.facing = "right"         # "left", "right", "up", "down"
+        self.rect = self.sprite_destra.get_rect(center=(x, y))
+        self.facing = "right"
+        self.is_moving = False
+        
+        # Memoria dei passi di Dante (stile Zelda)
+        self.scia = deque(maxlen=ritardo_passi)
 
-    def update(self, target_x, target_y):
-        dx = target_x - self.x
-        dy = target_y - self.y
-        distance = math.hypot(dx, dy)
-
-        # 1. Teletrasporto di sicurezza se Dante va troppo lontano
-        if distance > self.teleport_distance:
-            self.x = target_x - self.stop_distance
-            self.y = target_y
-            self.state = "idle"
-            return
-
-        # 2. Aggiorna la direzione verso cui guarda
-        if abs(dx) > abs(dy):
-            self.facing = "right" if dx > 0 else "left"
+    def update(self, dante_x, dante_y, dante_facing):
+        """Aggiorna la posizione di Virgilio in base ai movimenti di Dante."""
+        if not self.scia or (dante_x, dante_y) != (self.scia[-1][0], self.scia[-1][1]):
+            self.scia.append((dante_x, dante_y, dante_facing))
+            
+            if len(self.scia) == self.scia.maxlen:
+                target_x, target_y, target_facing = self.scia[0]
+                self.rect.center = (target_x, target_y)
+                self.facing = target_facing
+                self.is_moving = True
         else:
-            self.facing = "down" if dy > 0 else "up"
+            self.is_moving = False
 
-        # 3. Logica di inseguimento
-        if distance > self.stop_distance:
-            # Accelera se Dante è distante
-            if distance > 180:
-                current_speed = self.base_speed * 1.5
-                self.state = "running"
-            else:
-                current_speed = self.base_speed
-                self.state = "walking"
-
-            self.x += (dx / distance) * current_speed
-            self.y += (dy / distance) * current_speed
-        else:
-            self.state = "idle"
-
-    def is_near(self, target_x, target_y, radius=80):
+    def is_near(self, dante_x, dante_y, raggio=80):
         """Restituisce True se Dante è abbastanza vicino per parlargli."""
-        return math.hypot(target_x - self.x, target_y - self.y) <= radius
+        return math.hypot(dante_x - self.rect.centerx, dante_y - self.rect.centery) <= raggio
 
     def draw(self, surface):
-        """Segnaposto grafico: sostituisci questa parte con il tuo sprite."""
-        pygame.draw.circle(surface, (220, 210, 180), (int(self.x), int(self.y)), 14)
+        """Disegna Virgilio orientato nella direzione giusta."""
+        sprite_attuale = self.sprite_sinistra if self.facing == "left" else self.sprite_destra
+        surface.blit(sprite_attuale, self.rect)
